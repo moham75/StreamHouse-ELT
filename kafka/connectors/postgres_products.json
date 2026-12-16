@@ -17,7 +17,9 @@
     "poll.interval.ms": "60000",
     "numeric.mapping": "best_fit",
 
-    "transforms": "route",
+    "transforms": "route,renameFields",
+    "transforms.renameFields.type": "org.apache.kafka.connect.transforms.ReplaceField$Value",
+    "transforms.renameFields.renames": "base_price:price",
     "transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
     "transforms.route.regex": "raw\\.public\\.(.*)",
     "transforms.route.replacement": "raw.$1"

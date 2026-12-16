@@ -1,9 +1,7 @@
 {{ config(
-    materialized='incremental',
+    materialized='table',
     engine='MergeTree()',
     order_by='event_id',
-    unique_key='event_id',
-    incremental_strategy='delete+insert',
     tags=['scheduled'],
     meta={
         'schedule_unit': 'hour',
@@ -21,10 +19,3 @@ SELECT
     e.event_datetime
 
 FROM {{ ref('stg_events') }} e
-
-{% if is_incremental() %}
-WHERE e.event_datetime > (
-    SELECT max(t.event_datetime)
-    FROM {{ this }} AS t
-)
-{% endif %}

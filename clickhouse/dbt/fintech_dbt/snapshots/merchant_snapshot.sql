@@ -2,7 +2,7 @@
 
 {{ config(
         target_schema='clickhouse',
-        unique_key=['merchant_id'],
+        unique_key='merchant_id',
         strategy='check',
         check_cols=['risk_band']
 )}}

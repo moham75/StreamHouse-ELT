@@ -11,7 +11,7 @@ models:
 
   - name: fct_orders
     columns: 
-      - name: o.order_id
+      - name: order_id
         tests:
           - unique
           - not_null

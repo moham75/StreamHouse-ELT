@@ -7,14 +7,15 @@
     "port": "8123",
     "ssl": "false",
     "database": "clickhouse",
-    "username": "admin",
-    "password": "admin",
+    "username": "${env:CLICKHOUSE_USER}",
+    "password": "${env:CLICKHOUSE_PASSWORD}",
 
     "topics": "cdc.raw.orders,cdc.raw.order_items,cdc.raw.payments,raw.customers,raw.merchants,raw.products,raw.refunds,raw.events",
     "topic2TableMap": "cdc.raw.orders=orders,cdc.raw.order_items=order_items,cdc.raw.payments=payments,raw.customers=customers,raw.merchants=merchants,raw.products=products,raw.refunds=refunds,raw.events=events",
     "value.converter": "org.apache.kafka.connect.json.JsonConverter",
     "value.converter.schemas.enable": "false",
 
+    "clickhouseSettings": "input_format_skip_unknown_fields=1",
     "exactlyOnce": "false",
     "errors.retry.timeout": "60"
   }

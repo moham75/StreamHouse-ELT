@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
       - "5432:5432"
     volumes:
@@ -15,12 +15,24 @@ services:
       - "-c"
       - "wal_level=logical"
 
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   etl:
-      build:
-        context: ./exporter
-        dockerfile: dockerfile.export
-      depends_on:
-        - warehouse
+    build:
+      context: ./exporter
+      dockerfile: dockerfile.export
+    environment:
+      PGHOST: warehouse
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    depends_on:
+      warehouse:
+        condition: service_healthy
 
   kafka_broker:
     image: confluentinc/cp-kafka:7.6.1
@@ -42,20 +54,19 @@ services:
       - kafka_data:/var/lib/kafka/data
 
   kafka_connect:
-    build:
-      context: ./kafka
-      dockerfile: dockerfile.connect
-    image: custom-kafka-connect:1.0
+    image: confluentinc/cp-kafka-connect:7.9.0
     container_name: kafka_connect
     depends_on:
       - kafka_broker
     ports:
       - "8083:8083"
-      - "7071:7071"
     volumes:
       - ./kafka/plugins:/opt/connect-plugins
-      - ./kafka/jmx-exporter:/opt/jmx-exporter
     environment:
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
+      CONNECT_CONFIG_PROVIDERS: "env"
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: "org.apache.kafka.common.config.provider.EnvVarConfigProvider"
       CONNECT_BOOTSTRAP_SERVERS: "kafka_broker:29092"
       CONNECT_REST_PORT: "8083"
       CONNECT_REST_ADVERTISED_HOST_NAME: "kafka_connect"
@@ -73,7 +84,6 @@ services:
       CONNECT_INTERNAL_KEY_CONVERTER: "org.apache.kafka.connect.json.JsonConverter"
       CONNECT_INTERNAL_VALUE_CONVERTER: "org.apache.kafka.connect.json.JsonConverter"
       CONNECT_PLUGIN_PATH: "/usr/share/java,/usr/share/confluent-hub-components,/opt/connect-plugins"
-      KAFKA_OPTS: "-javaagent:/opt/jmx-exporter/jmx_prometheus_javaagent.jar=7071:/opt/jmx-exporter/kafka-connect.yml"
 
   kafkaui:
     image: provectuslabs/kafka-ui:latest
@@ -103,7 +113,7 @@ services:
     environment:
       CLICKHOUSE_DB: ${CLICKHOUSE_DB}
       CLICKHOUSE_USER: ${CLICKHOUSE_USER}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
     ports:
       - "9000:9000"
       - "8123:8123"
@@ -125,7 +135,7 @@ services:
     environment:
       DBT_PROFILES_DIR: /usr/app/dbt
       CLICKHOUSE_USER: ${CLICKHOUSE_USER}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
     command: ["tail", "-f", "/dev/null"]
 
   prometheus:
@@ -145,7 +155,7 @@ services:
       - "3000:3000"
     environment:
       GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER}
-      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:?Set GF_SECURITY_ADMIN_PASSWORD in .env}
     depends_on:
       - prometheus
     volumes:
@@ -178,9 +188,9 @@ services:
       DAGSTER_HOME: /opt/dagster/dagster_home
       UV_PROJECT_ENVIRONMENT: /opt/dagster/venv
       CLICKHOUSE_USER: ${CLICKHOUSE_USER}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
       DBT_PROFILES_DIR: /usr/app/dbt
-    command: ["uv", "run", "dg", "dev", "-h", "0.0.0.0", "-p", "3000"]
+    command: ["sh", "-c", "uv run dbt parse --project-dir /usr/app/dbt/fintech_dbt && exec uv run dg dev -h 0.0.0.0 -p 3000"]
 
 volumes:
   kafka_data:

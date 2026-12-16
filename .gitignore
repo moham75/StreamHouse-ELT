@@ -1,0 +1,5 @@
+.env
+.user.yml
+.dg/
+logs/
+__pycache__/

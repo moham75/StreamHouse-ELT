@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import dagster as dg
@@ -5,8 +6,8 @@ from dagster_dbt import DbtCliResource
 from dagster_clickhouse import ClickhouseResource
 
 
-DBT_PROJECT_DIR = Path("/usr/app/dbt/fintech_dbt")
-DBT_PROFILES_DIR = Path("/usr/app/dbt")
+DBT_PROFILES_DIR = Path(os.getenv("DBT_PROFILES_DIR", "/usr/app/dbt"))
+DBT_PROJECT_DIR = DBT_PROFILES_DIR / "fintech_dbt"
 
 
 @dg.definitions
@@ -21,8 +22,8 @@ def resources():
                 host="clickhouse",
                 port=9000,
                 database="clickhouse",
-                user="admin",
-                password="admin",
+                user=dg.EnvVar("CLICKHOUSE_USER"),
+                password=dg.EnvVar("CLICKHOUSE_PASSWORD"),
             ),
         }
     )

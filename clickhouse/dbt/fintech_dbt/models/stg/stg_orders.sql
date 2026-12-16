@@ -22,4 +22,5 @@ select
     toDateTime(order_ts / 1000) as order_datetime,
     toDate(toDateTime(order_ts / 1000)) as order_date
 
-from {{ source('raw', 'orders') }}
+from {{ source('raw', 'orders') }} FINAL
+where cdc_op != 'd'

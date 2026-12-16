@@ -13,14 +13,15 @@ select
     order_id,
     payment_ts,
     method,
-    INITCAP(COALESCE(b.payment_group, method)) as payment_group,
+    coalesce(nullIf(b.payment_group, ''), method) as payment_group,
     status,
     amount,
     toDateTime(payment_ts / 1000) as payment_datetime,
     toDate(toDateTime(payment_ts / 1000)) as payment_date,
     case
-        when status = 'completed' then true
+        when status = 'captured' then true
         else false
     end as is_successful_payment
-from {{ source('raw', 'payments') }} a
+from {{ source('raw', 'payments') }} a FINAL
 left join {{ ref('payment_method_mapping')}} b ON a.method = b.payment_method
+where cdc_op != 'd'
