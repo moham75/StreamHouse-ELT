@@ -6,6 +6,6 @@ fintech_dbt:
       schema: clickhouse
       host: clickhouse
       port: 8123
-      user: admin
-      password: admin
+      user: "{{ env_var('CLICKHOUSE_USER') }}"
+      password: "{{ env_var('CLICKHOUSE_PASSWORD') }}"
       secure: false

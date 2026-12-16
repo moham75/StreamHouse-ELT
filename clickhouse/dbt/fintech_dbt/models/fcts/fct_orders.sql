@@ -1,9 +1,7 @@
 {{ config(
-    materialized='incremental',
+    materialized='table',
     engine='MergeTree()',
-    order_by='o.order_id',
-    unique_key='o.order_id',
-    incremental_strategy='delete+insert',
+    order_by='order_id',
     tags=['scheduled'],
     meta={
         'schedule_unit': 'hour',
@@ -14,10 +12,10 @@
 WITH order_totals AS (
 
     SELECT
-        oi.order_id,
-        SUM(toFloat64(oi.quantity) * toFloat64(oi.unit_price)) AS order_gross_amount
-    FROM {{ ref('stg_order_items') }} oi
-    GROUP BY oi.order_id
+        order_id,
+        SUM(line_amount) AS order_gross_amount
+    FROM {{ ref('stg_order_items') }}
+    GROUP BY order_id
 
 ),
 
@@ -25,7 +23,7 @@ refunds AS (
 
     SELECT
         order_id,
-        SUM(toFloat64(amount)) AS refund_amount
+        SUM(amount) AS refund_amount
     FROM {{ ref('stg_refunds') }}
     GROUP BY order_id
 
@@ -35,7 +33,7 @@ payments AS (
 
     SELECT
         order_id,
-        max(status) AS status,
+        argMax(status, (payment_ts, payment_id)) AS status,
         max(is_successful_payment) AS is_successful_payment
     FROM {{ ref('stg_payments') }}
     GROUP BY order_id
@@ -43,38 +41,16 @@ payments AS (
 )
 
 SELECT
-    o.order_id,
+    o.order_id AS order_id,
     o.customer_id,
     o.merchant_id,
     o.order_datetime,
-
-    ot.order_gross_amount,
-
-    (
-        toFloat64(ot.order_gross_amount)
-        - toFloat64(coalesce(o.discount_rate, 0))
-    ) AS order_net_amount,
-
-    p.status,
-    p.is_successful_payment,
-
+    ot.order_gross_amount AS order_gross_amount,
+    round(ot.order_gross_amount * (1 - o.discount_rate), 2) AS order_net_amount,
+    p.status AS status,
+    p.is_successful_payment AS is_successful_payment,
     coalesce(r.refund_amount, 0) AS refund_amount,
-
-    CASE
-        WHEN (
-            toFloat64(ot.order_gross_amount)
-            - toFloat64(coalesce(o.discount_rate, 0))
-        ) > 0
-        THEN
-            toFloat64(coalesce(r.refund_amount, 0))
-            /
-            nullIf(
-                toFloat64(ot.order_gross_amount)
-                - toFloat64(coalesce(o.discount_rate, 0)),
-                0
-            )
-        ELSE 0
-    END AS refund_ratio
+    if(order_net_amount > 0, toFloat64(refund_amount) / nullIf(toFloat64(order_net_amount), 0), 0) AS refund_ratio
 
 FROM {{ ref('stg_orders') }} o
 LEFT JOIN order_totals ot
@@ -83,11 +59,3 @@ LEFT JOIN payments p
     ON o.order_id = p.order_id
 LEFT JOIN refunds r
     ON o.order_id = r.order_id
-
-
-{% if is_incremental() %}
- WHERE o.order_datetime > 
- (
-     SELECT max(order_datetime) FROM {{ this }}
-      )
-{% endif %}

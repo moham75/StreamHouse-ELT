@@ -16,4 +16,5 @@ select
     unit_price,
     is_promo,
     quantity * unit_price as line_amount
-from {{ source('raw', 'order_items') }}
+from {{ source('raw', 'order_items') }} FINAL
+where cdc_op != 'd'

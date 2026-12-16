@@ -1,10 +1,7 @@
 {{ config(
-    materialized='incremental',
+    materialized='table',
     engine='MergeTree()',
-    order_by=['payment_id'],
-    unique_key='payment_id',
-    incremental_strategy='delete+insert',
-    allow_nullable_key=true,
+    order_by='payment_id',
     tags=['scheduled'],
     meta={
         'schedule_unit': 'hour',
@@ -22,10 +19,3 @@ SELECT
     p.is_successful_payment
 
 FROM {{ ref('stg_payments') }} p
-
-{% if is_incremental() %}
- WHERE p.payment_datetime > 
- (
-     SELECT max(payment_datetime) FROM {{ this }}
-      )
-{% endif %}

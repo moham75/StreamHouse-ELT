@@ -5,3 +5,8 @@ paypal,Digital Wallet
 apple_pay,Digital Wallet
 google_pay,Digital Wallet
 bank_transfer,Bank Transfer
+cash_on_delivery,Cash
+mada,Card
+mastercard,Card
+stc_pay,Digital Wallet
+visa,Card

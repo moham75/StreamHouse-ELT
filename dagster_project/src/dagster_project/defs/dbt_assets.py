@@ -1,10 +1,7 @@
-from pathlib import Path
-
 import dagster as dg
 from dagster_dbt import DbtCliResource, DagsterDbtTranslator, dbt_assets
 
-
-DBT_PROJECT_DIR = Path("/usr/app/dbt/fintech_dbt")
+from dagster_project.defs.resources import DBT_PROJECT_DIR
 
 
 class CustomDagsterDbtTranslator(DagsterDbtTranslator):
@@ -13,7 +10,7 @@ class CustomDagsterDbtTranslator(DagsterDbtTranslator):
         fqn = dbt_resource_props.get("fqn", [])
 
         if len(fqn) >= 3:
-            return fqn[1]  
+            return fqn[1]
 
         return "dbt"
 

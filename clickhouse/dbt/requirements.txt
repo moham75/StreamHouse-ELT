@@ -1,2 +1,2 @@
-dbt-core
-dbt-clickhouse
+dbt-core==1.11.11
+dbt-clickhouse==1.10.0

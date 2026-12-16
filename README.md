@@ -1,193 +1,77 @@
-# Fintech StreamHouse ELT
+# StreamHouse ELT
 
-A Docker-based data engineering project that loads fintech CSV datasets into **PostgreSQL**, streams data through **Kafka**, stores analytical data in **ClickHouse**, transforms it with **dbt**, orchestrates workflows with **Dagster**, and monitors Kafka/ClickHouse using **Prometheus** and **Grafana**.
+I built this project to follow an order from Postgres all the way to ClickHouse. The part I wanted to check was what happens after the order is placed. A payment can fail, the customer can try again, and a refund can come in a few days later.
 
----
+![Project architecture](docs/architecture.png)
 
-## Architecture
+## How the data moves
 
-![Project Architecture](docs/architecture.png)
+The Python exporter loads the CSVs into Postgres. You can run it again if the load stops halfway. It skips IDs that already exist, so any changes you made in Postgres stay there.
 
-The project follows this flow:
+I used two types of Kafka Connect sources.
 
-```text
-CSV Files → Python Exporter → PostgreSQL → Kafka → ClickHouse → dbt
+- Debezium picks up inserts, updates and deletes on orders, order items and payments.
+- JDBC checks customers, merchants, products, refunds and events every minute. It looks for higher IDs, so editing an existing row in these tables won’t send an update.
+
+The sink writes to ClickHouse. For the three Debezium tables, the staging views take the latest version of each ID and filter out deletes. The fact tables rebuild on each run. With this dataset that’s quick, and a refund on an old order still shows up even if the order date hasn’t changed.
+
+## Run it locally
+
+I use Docker Compose and run the commands below from the repo root in Bash or Git Bash. Copy `.env.example` to `.env` and fill in the three blank passwords before starting Docker. Keep this setup local. The Debezium account in the Postgres init script is for this demo only.
+
+If you already have the old ClickHouse tables, use a fresh local stack or migrate them first. The init script only creates missing tables. The new CDC tables use a different engine and need both `cdc_lsn` and `cdc_op`.
+
+### 1. Load the data
+
+```bash
+docker compose up -d --build
+docker compose logs -f etl
 ```
 
-Monitoring and orchestration:
+The exporter exits once it’s done. On a fresh run you should see 500,000 orders, 1,200,000 order items and 520,000 payments among the eight tables.
 
-```text
-Kafka / ClickHouse → Prometheus / Grafana
-Dagster → Orchestration & automation
+### 2. Register the connectors
+
+Once [Kafka Connect](http://localhost:8083/connector-plugins) lists the plugins, run this once on a fresh setup.
+
+```bash
+for file in kafka/connectors/postgres*.json kafka/connectors/clickhouse.json
+do
+  curl -fsS -X POST http://localhost:8083/connectors \
+    -H 'Content-Type: application/json' --data-binary "@$file"
+done
+
+curl -s 'http://localhost:8083/connectors?expand=status'
 ```
 
----
+Check that the tasks are running. I usually open [Kafka UI](http://localhost:8090) and check the sink lag before running dbt. You can also check the order count directly.
 
-## Project Summary
-
-This project simulates a fintech data platform where CSV files are ingested, streamed, transformed, orchestrated, and monitored inside a Docker Compose environment.
-
-The main goal is to practice the full data engineering workflow:
-
-- batch loading CSV files with Python
-- storing raw data in PostgreSQL
-- streaming data through Kafka
-- loading analytical data into ClickHouse
-- transforming data with dbt
-- orchestrating assets and schedules with Dagster
-- monitoring Kafka and ClickHouse with Prometheus and Grafana
-
----
-
-## Tech Stack
-
-| Tool | Purpose |
-|---|---|
-| **Python** | Reads fintech CSV files and loads them into PostgreSQL |
-| **PostgreSQL** | Raw landing database for source data |
-| **Kafka** | Streaming layer between PostgreSQL and ClickHouse |
-| **Kafka Connect** | Runs connectors for moving data between systems |
-| **ClickHouse** | Analytical warehouse for fast queries |
-| **dbt** | Builds staging and fact models in ClickHouse |
-| **Dagster** | Orchestrates pipeline tasks, assets, schedules, and lineage |
-| **Prometheus** | Collects Kafka metrics |
-| **Grafana** | Visualises Kafka and ClickHouse monitoring dashboards |
-| **Kafka UI** | Used to inspect brokers, topics, consumers, and lag |
-| **Docker Compose** | Runs the full local infrastructure |
-
----
-
-## Docker Services
-
-| Service | Purpose |
-|---|---|
-| `warehouse` | PostgreSQL database |
-| `etl` | Python CSV exporter |
-| `zookeeper` | Kafka coordination service |
-| `kafka_broker` | Kafka broker |
-| `kafka_connect` | Kafka Connect runtime |
-| `kafkaui` | Kafka web UI |
-| `clickhouse` | ClickHouse analytical database |
-| `dbt` | dbt transformation container |
-| `dagster` | Dagster orchestration UI |
-| `kafka_exporter` | Kafka metrics exporter |
-| `prometheus` | Metrics collection |
-| `grafana` | Monitoring dashboards |
-
----
-
-## Project Structure
-
-```text
-FINTECH/
-│
-├── clickhouse/
-│   ├── init.sql
-│   └── dbt/
-│       ├── dockerfile.dbt
-│       ├── profiles.yml
-│       └── fintech_dbt/
-│           ├── models/
-│           │   ├── stg/
-│           │   └── fcts/
-│           ├── seeds/
-│           ├── snapshots/
-│           ├── tests/
-│           ├── source.yml
-│           └── dbt_project.yml
-│
-├── dagster_project/
-│   ├── src/
-│   ├── tests/
-│   ├── dockerfile.dagster
-│   └── pyproject.toml
-│
-├── exporter/
-│   ├── datasets/
-│   ├── dockerfile.export
-│   ├── exporter.py
-│   └── requirements.txt
-│
-├── kafka/
-│   ├── connectors/
-│   ├── plugins/
-│   └── dockerfile.connect
-│
-├── postgres/
-│   └── init.sql
-│
-├── prometheus/
-│   └── prometheus.yml
-│
-├── .env
-└── docker-compose.yml
+```bash
+docker compose exec clickhouse clickhouse-client --user streamhouse \
+  --query "SELECT count() FROM clickhouse.orders FINAL WHERE cdc_op != 'd'" --password
 ```
 
----
+### 3. Build and check the models
 
-## Dataset
+```bash
+docker compose exec dbt dbt build
+```
 
-The project uses four main CSV source groups:
+Here’s the first query I run against the sample data in ClickHouse.
 
-| Data Source | Files | Purpose |
-|---|---|---|
-| **01. Transactions CSVs** | `orders.csv`, `order_items.csv`, `payments.csv`, `refunds.csv` | Transactional activity such as orders, payments, and refunds |
-| **02. Customer CSVs** | `customers.csv` | Customer profile and signup data |
-| **03. Merchant CSVs** | `merchants.csv`, `products.csv` | Merchant and product reference data |
-| **04. Events CSVs** | `events.csv` | Customer behaviour and event activity |
+```sql
+SELECT
+    count() AS payment_attempts,
+    countIf(is_successful_payment) AS captured_payments
+FROM clickhouse.fct_payments
+```
 
+You should get **520,000 attempts** and **405,024 captured payments**. An authorization alone doesn’t count as a capture.
 
----
+In `fct_orders`, the status comes from the latest payment attempt. The success flag tells you if any attempt was captured. I calculate the net amount after the discount and keep shipping and refunds separate. For example, 200 in items with a 10% discount gives you 180 net. A refund of 45 gives you a refund ratio of 0.25.
 
-## Exercises by Service
+## Scheduling and monitoring
 
-### Python Exporter
+Open [Dagster](http://localhost:3001) to check the lineage and enable the hourly schedules after the first build. The schedules use Cairo time.
 
-- Load all CSV source groups into PostgreSQL and verify that each target table has records.
-- Convert timestamp columns correctly before loading, such as order, payment, refund, signup, and event timestamps.
-
-### PostgreSQL
-
-- Validate raw table row counts after the exporter finishes.
-- Confirm PostgreSQL is ready for streaming by checking that logical replication is enabled.
-
-### Kafka
-
-- Create or inspect Kafka topics for the raw datasets.
-- Use Kafka UI to check topic partitions, consumer groups, assigned partitions, and consumer lag.
-
-### Kafka Connect
-
-- Register connector configuration files from the `kafka/connectors/` folder.
-- Check connector and task status from Kafka Connect or Kafka UI.
-
-### ClickHouse
-
-- Create raw ClickHouse tables for Kafka-ingested data.
-- Validate ingestion freshness by checking the latest timestamp and row counts in raw tables.
-
-### dbt
-
-- Build staging models for customers, merchants, orders, payments, refunds, products, and events.
-- Build fact models such as `fct_orders`, `fct_payments`, and `fct_events`, then run dbt tests.
-
-### Dagster
-
-- View dbt assets inside the Dagster asset catalog.
-- Check asset lineage to understand how staging models connect to fact models.
-
-### Prometheus
-
-- Confirm that the `kafka_exporter` target is up.
-- Query Kafka metrics such as topic partitions and consumer lag.
-
-### Grafana
-
-- Build a Kafka dashboard showing consumer lag and partitions by topic.
-- Build a ClickHouse or business dashboard showing row counts, daily orders, or payment activity.
-
----
-
-## Final Outcome
-
-The final platform shows a complete local data engineering setup where data is loaded, streamed, transformed, orchestrated, and monitored using modern open-source tools.
+[Prometheus](http://localhost:9090/targets) scrapes the Kafka exporter. To graph consumer lag in [Grafana](http://localhost:3000), add `http://prometheus:9090` as a Prometheus data source and query `kafka_consumergroup_lag`. The screenshots in `docs/` show my setup. Dashboards aren’t provisioned automatically.

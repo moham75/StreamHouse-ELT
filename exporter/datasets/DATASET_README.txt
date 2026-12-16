@@ -1,4 +1,4 @@
-Synthetic Commerce + Events Dataset (for Postgres -> Kafka -> ClickHouse -> dbt -> Airflow)
+Synthetic Commerce + Events Dataset (for Postgres -> Kafka -> ClickHouse -> dbt -> Dagster)
 
 Row counts:
 - customers: 100,000

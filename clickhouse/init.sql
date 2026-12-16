@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS clickhouse.products
     category Nullable(String),
     brand Nullable(String),
     price Decimal(18, 2),
-    weight_kg Decimal(18, 2)
+    weight_kg Decimal(18, 3)
 )
 ENGINE = MergeTree
 ORDER BY (product_id)
@@ -56,12 +56,12 @@ CREATE TABLE IF NOT EXISTS clickhouse.orders
     country Nullable(String),
     currency Nullable(String),
     shipping_fee Decimal(18, 2),
-    discount_rate Decimal(18, 4)
+    discount_rate Decimal(18, 4),
+    cdc_lsn UInt64,
+    cdc_op String
 )
-ENGINE = MergeTree
-PARTITION BY toYYYYMM(toDateTime(order_ts / 1000))
-ORDER BY (order_ts, order_id)
-SETTINGS allow_nullable_key = 1;
+ENGINE = ReplacingMergeTree(cdc_lsn)
+ORDER BY order_id;
 
 
 -- order_items
@@ -72,11 +72,12 @@ CREATE TABLE IF NOT EXISTS clickhouse.order_items
     product_id Nullable(UInt64),
     quantity UInt32,
     unit_price Decimal(18, 2),
-    is_promo UInt32
+    is_promo UInt32,
+    cdc_lsn UInt64,
+    cdc_op String
 )
-ENGINE = MergeTree
-ORDER BY (order_id, order_item_id)
-SETTINGS allow_nullable_key = 1;
+ENGINE = ReplacingMergeTree(cdc_lsn)
+ORDER BY order_item_id;
 
 
 -- payments
@@ -87,12 +88,12 @@ CREATE TABLE IF NOT EXISTS clickhouse.payments
     payment_ts Int64,
     method Nullable(String),
     status Nullable(String),
-    amount Decimal(18, 2)
+    amount Decimal(18, 2),
+    cdc_lsn UInt64,
+    cdc_op String
 )
-ENGINE = MergeTree
-PARTITION BY toYYYYMM(toDateTime(payment_ts / 1000))
-ORDER BY (payment_ts, payment_id)
-SETTINGS allow_nullable_key = 1;
+ENGINE = ReplacingMergeTree(cdc_lsn)
+ORDER BY payment_id;
 
 
 -- refunds
